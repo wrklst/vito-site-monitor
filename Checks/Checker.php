@@ -101,7 +101,9 @@ class Checker
                 $direct = $this->probe->get("{$scheme}://{$monitor->domain}{$monitor->path}", $hosts, $address);
                 $origin = match (true) {
                     ! $direct->answered => self::ORIGIN_UNREACHABLE,
-                    $direct->status >= 500 || Judge::wordpressError($direct->body) !== null => self::ORIGIN_ERROR,
+                    // A code the owner said is fine for this site is fine from the server too: a site that shows
+                    // its own maintenance page with 503 on purpose shows it there as well.
+                    ($direct->status >= 500 && ! $monitor->statuses()->accepts($direct->status)) || Judge::wordpressError($direct->body) !== null => self::ORIGIN_ERROR,
                     default => self::ORIGIN_OK,
                 };
 

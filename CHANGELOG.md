@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- A status code that is accepted for a site is accepted from the server behind its CDN as well. A site that shows
+  its own maintenance page with 503 on purpose, behind a CDN, was reported as failing at the server.
+
 ## 0.1.1
 
 - Static analysis passes on PHP 8.4 as well; nothing changes in what the plugin does.

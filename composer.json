@@ -2,7 +2,7 @@
     "$schema": "https://raw.githubusercontent.com/vitodeploy/plugins/main/schema/manifest.schema.json",
     "name": "wrklst/vito-site-monitor",
     "description": "Checks every site of VitoDeploy every few minutes and tells the project when one stops answering, why, whether the server itself answers, and when it is back.",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "type": "vito-plugin",
     "license": "AGPL-3.0-only",
     "keywords": [

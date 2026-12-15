@@ -268,6 +268,24 @@ test('the server is not asked directly at an address that never is a server', fu
         ->and($monitor->last_origin)->toBe(Checker::ORIGIN_UNREACHABLE);
 })->with(['127.0.0.1', '169.254.169.254', '::1', '0.0.0.0', 'fe80::1', '224.0.0.1', 'ff02::1', '::ffff:127.0.0.1']);
 
+test('a status the owner accepts for a site is accepted from the server behind the cdn too', function (): void {
+    // A site that shows its own maintenance page on purpose, through a CDN: 503 from both.
+    $this->dns->hosts['shop.example'] = [SM_CDN];
+    $this->web->answers['shop.example@'.SM_CDN] = smAnswer(503);
+    $this->web->answers['shop.example@'.SM_SERVER] = smAnswer(503);
+    $this->monitor->update(['accepted_statuses' => '200-399,503']);
+
+    $monitor = smCheck($this->monitor);
+    expect($monitor->last_ok)->toBeTrue()
+        ->and($monitor->last_origin)->toBe(Checker::ORIGIN_OK);
+
+    // Another failure of the server still counts.
+    $this->web->answers['shop.example@'.SM_SERVER] = smAnswer(500);
+    $monitor = smCheck($this->monitor);
+    expect($monitor->last_ok)->toBeFalse()
+        ->and($monitor->last_reason)->toBe(Result::ORIGIN);
+});
+
 test('behind a cdn the server is asked directly, which tells the site from what is in front of it', function (): void {
     $this->dns->hosts['shop.example'] = [SM_CDN];
 
