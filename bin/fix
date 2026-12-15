@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Applies the code style with the Pint of the VitoDeploy checkout that bin/ci set up.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+VITO="${VITO_PATH:-$ROOT/.vito/${VITO_REF:-4.3.0}}"
+cd "$ROOT"
+"$VITO/vendor/bin/pint" --config pint.json Checks Console Database Http Jobs Models Monitoring Notifications ServerFeatures tests bin Plugin.php Settings.php Urls.php config.php

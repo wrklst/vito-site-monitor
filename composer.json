@@ -1,0 +1,59 @@
+{
+    "$schema": "https://raw.githubusercontent.com/vitodeploy/plugins/main/schema/manifest.schema.json",
+    "name": "wrklst/vito-site-monitor",
+    "description": "Checks every site of VitoDeploy every few minutes and tells the project when one stops answering, why, whether the server itself answers, and when it is back.",
+    "version": "0.1.0",
+    "type": "vito-plugin",
+    "license": "AGPL-3.0-only",
+    "keywords": [
+        "vitodeploy",
+        "vitodeploy-plugin",
+        "monitoring",
+        "uptime",
+        "alerts"
+    ],
+    "authors": [
+        {
+            "name": "WrkLst",
+            "homepage": "https://github.com/wrklst"
+        }
+    ],
+    "require": {
+        "php": "^8.4",
+        "ext-curl": "*"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.10"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\Vito\\Plugins\\Wrklst\\VitoSiteMonitor\\": ""
+        },
+        "exclude-from-classmap": [
+            "/tests/"
+        ]
+    },
+    "scripts": {
+        "lint": "pint",
+        "lint:test": "pint --test"
+    },
+    "extra": {
+        "vito": {
+            "name": "Site Monitor",
+            "categories": [
+                "monitoring"
+            ],
+            "homepage": "https://github.com/wrklst/vito-site-monitor",
+            "repository": "https://github.com/wrklst/vito-site-monitor",
+            "author": {
+                "name": "WrkLst",
+                "github": "wrklst"
+            },
+            "official": false,
+            "min_vito_version": "4.0.0"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
