@@ -82,7 +82,9 @@ class Guard
             }
         }
 
-        return filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE | FILTER_FLAG_GLOBAL_RANGE) !== false;
+        // A valid address comes back as it went in. Compared that way, and not with false, because static analysis
+        // on PHP 8.4 takes the answer for a string in every case and calls the other comparison pointless.
+        return filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE | FILTER_FLAG_GLOBAL_RANGE) === $address;
     }
 
     /**

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Static analysis passes on PHP 8.4 as well; nothing changes in what the plugin does.
+
 ## 0.1.0
 
 The first version.
