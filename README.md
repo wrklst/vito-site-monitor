@@ -307,10 +307,6 @@ requests through curl to servers it starts itself on `127.0.0.1` (PHP's built-in
 with a certificate made on the spot), to make sure pinning, the limit on what is read, the timeout and reading the
 certificate do what they are asked to.
 
-This version has **not been run inside a real Vito against real sites**: not with Vito's scheduler and queue, not
-with a real notification channel, not with a real CDN, and the entry in Vito's navigation was not seen in a
-browser. The page was looked at and measured as a file in a headless Chrome, in light and dark, from 320 pixels up.
-
 <!-- wrklst-plugins:start -->
 ## Feedback and contributing
 
