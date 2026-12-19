@@ -32,7 +32,9 @@ the status code says:
 
 **The site or what is in front of it.** Where the domain does not point straight at the server (a CDN, a proxy),
 the same request is sent a second time, directly to the address of the server with the name of the site, like
-`curl --resolve`. The result is part of every message:
+`curl --resolve`. The two answers together tell where a problem is. Asked directly, the server only counts as failing
+with 5xx, a WordPress error page or no answer: with a 404 or a missing text it can be the cause although the message
+says that the problem is in front of it.
 
 | Through the domain | The server directly | Means |
 | --- | --- | --- |
@@ -104,14 +106,15 @@ On the page of the site, or over the API:
 | Path | `/` | What is asked for, such as `/health` or `/?check=1` |
 | Asked for with | `https` | `http` for a site that has no certificate on purpose |
 | Status codes that are fine | `200-399,401,403` | Codes and ranges. A site that shows its own maintenance page with 503 on purpose: `200-399,503`, or pause it |
-| Text the page has to contain | none | Looked for in the first 256 KB of the answer, whatever the case of the letters |
+| Text the page has to contain | none | Looked for in the first 256 KB of the answer, whatever the case of the letters a to z |
 | Ask the server directly | yes | Switch off for a server that answers everybody but its CDN with an error |
 
 ## Settings of the plugin
 
 They are read from `config('site-monitor')`. To change one, create `config/site-monitor.php` in the Vito
-installation with the keys that differ, and rebuild the configuration cache if Vito uses one
-(`php artisan config:cache`):
+installation with the keys that differ, rebuild the configuration cache if Vito uses one
+(`php artisan config:cache`), and restart the queue workers, which read the settings when they start
+(`sudo supervisorctl restart worker:*`, or the container):
 
 ```php
 <?php
@@ -121,6 +124,9 @@ return [
     'reminder_hours' => 12,
 ];
 ```
+
+Vito's update script removes this file, and a new container starts without it. Repeat all the steps above right away:
+until then the defaults apply, and history they do not keep is deleted within the hour.
 
 | Key | Default | |
 | --- | --- | --- |
@@ -223,8 +229,8 @@ site in Vito, and the redirects a site answers with. Somebody who can add a site
 its DNS answers, must not be able to use that to reach what only the Vito machine can reach (its own services, the
 metadata address of a cloud, a private network).
 
-- **Only two things are ever asked for:** the site under its own domain, and the same request sent to the address
-  Vito has for the server of that site.
+- **Only three things are ever asked for:** the site under its own domain, the same request sent to the address
+  Vito has for the server of that site, and the addresses the site redirects to (see "Redirects").
 - **Every request is vetted and pinned.** The name is resolved first, the address is checked, and the connection
   is then made to exactly that address (as `curl --resolve` does). A name that resolves to a public address when it
   is checked and to an internal one a moment later cannot move the request (DNS rebinding).
@@ -232,8 +238,8 @@ metadata address of a cloud, a private network).
   ranges) only for a name of the site itself (its domain or an alias), on port 80 or 443, and only when it is the
   address or the local address of a server Vito manages: a site in a private network is on such a server.
   Loopback, link-local (which includes `169.254.169.254`), unspecified and multicast addresses are never asked,
-  also not when a server in Vito is recorded with one. IPv4 addresses written as IPv6, NAT64, 6to4 and Teredo
-  addresses are treated as what they carry or refused.
+  also not when a server in Vito is recorded with one. IPv4 addresses mapped into IPv6 (`::ffff:10.0.0.1`) are
+  treated as what they carry or refused; NAT64 (`64:ff9b::`), 6to4 and Teredo addresses never count as public.
 - **Redirects** are followed by the plugin, one vetted request at a time, never by curl. A redirect to another
   name is followed only when that name resolves to a public address. One that is not followed is no failure: the
   redirect the site answered with stands as its answer, and nothing is sent to the target. Only `http` and `https`
@@ -248,7 +254,8 @@ metadata address of a cloud, a private network).
   header. The domain is Vito's and cannot be changed here.
 - **The certificate is verified** for the request through the domain. For the request sent directly to the server
   it is not: behind a CDN a server may show a certificate only the CDN accepts. That request tells whether the
-  server answers, nothing about who it is, and nothing but the request line and the name of the site goes to it.
+  server answers, nothing about who it is, and nothing but the request line, the name of the site and the headers
+  User-Agent, Accept and Accept-Encoding goes to it.
 - **Reading and changing** follow Vito's own rules (see "Who can do what"); all actions of the page are posted with
   Vito's CSRF token. The navigation script is a static file and is served without a session because Vito's sign-in
   page loads it; it contains no data.
@@ -284,7 +291,7 @@ User-Agent.
   to deliver, that is Vito's queue to look at. The page shows the state either way.
 - **Changing the interval** moves the second of every site. The history is by hour and does not care.
 - The entry in Vito's navigation relies on Vito's markup and silently does nothing when that changes; the page
-  stays reachable at `/site-monitor` and from the Features of a server.
+  stays reachable at `/site-monitor`.
 - Tested against Vito 4.3.0 and the 4.x branch. The plugin uses Vito's models, policies, notifier and the way
   plugins add routes and schedules, which are not a public interface.
 
@@ -325,16 +332,16 @@ Made and used by [WrkLst](https://github.com/wrklst) for their own servers, all 
 
 | Plugin | What it does |
 | --- | --- |
-| [Dashboard](https://github.com/wrklst/vito-dashboard) | Everything that needs attention on one page: updates, restarts, sites and containers that are down, failed backups, new versions of Vito and its plugins. |
+| [Dashboard](https://github.com/wrklst/vito-dashboard) | Everything that needs attention on one page: updates, restarts, new versions of Vito and its plugins; with the plugins below also sites and containers that are down, and failed backups. |
 | **Site Monitor** (this one) | Checks every site every few minutes, says when one is down and when it is back, and warns before certificates expire. |
-| [Backup Policies](https://github.com/wrklst/vito-backup-policies) | Nightly backups of whole sites, files and databases in one archive, kept as long as you set, with download and restore. |
+| [Backup Policies](https://github.com/wrklst/vito-backup-policies) | Nightly site backups: files and MySQL or MariaDB databases in one archive, kept as long as you set, with restore. |
 | [WordPress Overview](https://github.com/wrklst/vito-wordpress-overview) | All WordPress sites with waiting core, plugin and theme updates, and the updates installed from one place. |
 | [Docker Overview](https://github.com/wrklst/vito-docker-overview) | The Docker containers of all servers by compose project: what runs, what can be updated, restart and update with a safe routine. |
 | [SSH Access](https://github.com/wrklst/vito-ssh-access) | Who may log in where: keys of people given access to Linux users of servers, and taken away again, one by one. |
 
 ### Moving to Vito?
 
-Moving servers from SpinupWP or Laravel Forge? Use the [Vito Migrator](https://github.com/wrklst/migrate-server-to-vito)
+Moving Hetzner Cloud servers from SpinupWP or Laravel Forge? Use the [Vito Migrator](https://github.com/wrklst/migrate-server-to-vito)
 together with your AI assistant (we recommend [Herd Studio](https://herd.laravel.com)) to migrate your servers and sites
 cleanly: it records what every site is set up with, says what a move would lose, and walks through the move step by step.
 <!-- wrklst-plugins:end -->
