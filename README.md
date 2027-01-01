@@ -124,6 +124,11 @@ installation with the keys that differ, rebuild the configuration cache if Vito 
 return [
     'interval_minutes' => 3,
     'reminder_hours' => 12,
+    'trusted_load_balancer_ips' => ['10.0.3.5', '10.0.3.6'],
+    'load_balancer_ips' => [
+        'shop.example' => ['10.0.1.5', '10.0.1.6'],
+        'staging.shop.example' => ['10.0.2.5'],
+    ],
 ];
 ```
 
@@ -137,6 +142,8 @@ until then the defaults apply, and history they do not keep is deleted within th
 | `failures_before_alert` | 2 | Failed checks in a row before a site counts as down |
 | `reminder_hours` | 6 | Reminder while a site stays down. 0 never reminds |
 | `group_wait_seconds` | 180 | How long a message waits for the other sites of the server to be checked |
+| `trusted_load_balancer_ips` | `[]` | Exact private load balancer IPs shared by all sites and aliases |
+| `load_balancer_ips` | `[]` | Exact private load balancer IPs per hostname (see Security) |
 | `timeout_seconds` | 10 | Per request |
 | `connect_timeout_seconds` | 5 | |
 | `max_redirects` | 5 | |
@@ -238,7 +245,14 @@ metadata address of a cloud, a private network).
   is checked and to an internal one a moment later cannot move the request (DNS rebinding).
 - **Which addresses are allowed.** Public addresses. Any other address (private, shared, reserved, documentation
   ranges) only for a name of the site itself (its domain or an alias), on port 80 or 443, and only when it is the
-  address or the local address of a server Vito manages: a site in a private network is on such a server.
+  address or the local address of a server Vito manages, or a configured private load balancer IP.
+  Use `trusted_load_balancer_ips` for addresses every project may reach. Use `load_balancer_ips` for additional
+  addresses limited to a hostname. List aliases separately in the per-host map. The lists are additive.
+  For example, with the settings above, both sites can use 10.0.3.5, but only shop.example can use 10.0.1.5.
+  To isolate environments, keep their addresses out of the shared list.
+  Hostname keys are case insensitive. A single IP can also be given as a string instead of a list.
+  Both lists accept exact RFC 1918 IPv4 and unique local IPv6 addresses. Wildcards and CIDR entries are ignored.
+  The monitor still pins the first eligible DNS answer. These settings do not override DNS or test every IP.
   Loopback, link-local (which includes `169.254.169.254`), unspecified and multicast addresses are never asked,
   also not when a server in Vito is recorded with one. IPv4 addresses mapped into IPv6 (`::ffff:10.0.0.1`) are
   treated as what they carry or refused; NAT64 (`64:ff9b::`), 6to4 and Teredo addresses never count as public.

@@ -19,6 +19,12 @@ return [
     // at most this long, so one message can tell that the whole server looks affected.
     'group_wait_seconds' => 180,
 
+    // Exact private load balancer IPs shared by all sites and aliases on this installation.
+    'trusted_load_balancer_ips' => [],
+
+    // Exact private load balancer IPs by hostname, e.g. ['shop.example' => ['10.0.1.5', '10.0.1.6']].
+    'load_balancer_ips' => [],
+
     // How long one request may take and how long connecting may take, in seconds.
     'timeout_seconds' => 10,
     'connect_timeout_seconds' => 5,

@@ -3,6 +3,7 @@
 namespace App\Vito\Plugins\Wrklst\VitoSiteMonitor\Checks;
 
 use App\Models\Server;
+use Symfony\Component\HttpFoundation\IpUtils;
 
 /**
  * Decides which addresses a check may connect to.
@@ -13,7 +14,7 @@ use App\Models\Server;
  *
  * - A public address is fine.
  * - Any other address is fine only for one of the site's own names, on port 80 or 443, and only when it is the
- *   address of a server Vito manages: a site in a private network is on such a server.
+ *   address of a server Vito manages or a private load balancer IP trusted globally or for that name.
  * - Everything else is refused, including a redirect to another name that resolves to such an address.
  */
 class Guard
@@ -30,7 +31,42 @@ class Guard
             return true;
         }
 
-        return in_array(strtolower($host), $siteHosts, true) && in_array($port, [80, 443], true) && $this->isManaged($address);
+        $host = strtolower($host);
+        if (! in_array($host, $siteHosts, true) || ! in_array($port, [80, 443], true)) {
+            return false;
+        }
+
+        return $this->isManaged($address) || self::isLoadBalancer($host, $address);
+    }
+
+    private static function isLoadBalancer(string $host, string $address): bool
+    {
+        $packed = @inet_pton($address);
+        if ($packed === false || ! IpUtils::checkIp($address, ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7'])) {
+            return false;
+        }
+
+        $shared = config('site-monitor.trusted_load_balancer_ips', []);
+        $hosts = config('site-monitor.load_balancer_ips', []);
+        $specific = is_array($hosts) ? (array_change_key_case($hosts, CASE_LOWER)[$host] ?? []) : [];
+
+        foreach ([$shared, $specific] as $ips) {
+            if (is_string($ips)) {
+                $ips = [$ips];
+            }
+
+            if (! is_array($ips)) {
+                continue;
+            }
+
+            foreach ($ips as $ip) {
+                if (is_string($ip) && @inet_pton($ip) === $packed) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     public function isManaged(string $address): bool

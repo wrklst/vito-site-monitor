@@ -56,7 +56,7 @@ class Probe
 
                 return $address === false
                     ? new Result(false, Result::DNS, "{$host} does not resolve to an address.", finalUrl: $url)
-                    : new Result(false, Result::BLOCKED, "{$host} resolves to an address that is neither public nor a server of Vito; it is not requested.", finalUrl: $url);
+                    : new Result(false, Result::BLOCKED, "{$host} has no permitted address for this check. Verify DNS, managed server addresses and trusted load balancer IPs.", finalUrl: $url);
             }
 
             $firstAddress ??= $address;

@@ -2,6 +2,7 @@
 
 use App\Models\Server;
 use App\Vito\Plugins\Wrklst\VitoSiteMonitor\Checks\Checker;
+use App\Vito\Plugins\Wrklst\VitoSiteMonitor\Checks\Guard;
 use App\Vito\Plugins\Wrklst\VitoSiteMonitor\Checks\Resolver;
 use App\Vito\Plugins\Wrklst\VitoSiteMonitor\Checks\Result;
 use App\Vito\Plugins\Wrklst\VitoSiteMonitor\Checks\Transport;
@@ -242,6 +243,72 @@ test('a site whose name resolves to an internal address that is no server of vit
         ->and($monitor->last_ok)->toBeFalse()
         ->and($monitor->last_reason)->toBe(Result::BLOCKED);
 })->with(['127.0.0.1', '10.1.2.3', '169.254.169.254', '192.168.0.1', '::1', '0.0.0.0']);
+
+test('a shared load balancer is pinned without a hostname entry', function (): void {
+    config(['site-monitor.trusted_load_balancer_ips' => ['10.0.3.5', '10.0.3.6']]);
+    app(SiteSettings::class)->apply($this->monitor, ['origin_check' => false]);
+    $this->dns->hosts['shop.example'] = ['10.0.3.7', '10.0.3.6', '10.0.3.5'];
+
+    expect(smCheck($this->monitor)->last_ok)->toBeTrue()
+        ->and($this->web->asked())->toBe(['https://shop.example/ @ 10.0.3.6']);
+});
+
+test('shared and per-host addresses combine within the site and port restrictions', function (): void {
+    config([
+        'site-monitor.trusted_load_balancer_ips' => ['10.0.3.5', 'fd00::5'],
+        'site-monitor.load_balancer_ips' => ['shop.example' => ['10.0.1.5']],
+    ]);
+    $guard = new Guard;
+    $names = ['shop.example', 'www.shop.example'];
+
+    expect($guard->allows('shop.example', '10.0.3.5', 443, $names))->toBeTrue()
+        ->and($guard->allows('shop.example', '10.0.1.5', 443, $names))->toBeTrue()
+        ->and($guard->allows('www.shop.example', 'fd00:0::5', 80, $names))->toBeTrue()
+        ->and($guard->allows('www.shop.example', '10.0.1.5', 443, $names))->toBeFalse()
+        ->and($guard->allows('other.example', '10.0.3.5', 443, $names))->toBeFalse()
+        ->and($guard->allows('shop.example', '10.0.3.5', 8080, $names))->toBeFalse();
+});
+
+test('a single IP works in either setting and hostname keys are case insensitive', function (): void {
+    config([
+        'site-monitor.trusted_load_balancer_ips' => '172.16.0.5',
+        'site-monitor.load_balancer_ips' => ['Shop.Example' => '192.168.0.5'],
+    ]);
+    $guard = new Guard;
+
+    expect($guard->allows('shop.example', '172.16.0.5', 443, ['shop.example']))->toBeTrue()
+        ->and($guard->allows('SHOP.EXAMPLE', '192.168.0.5', 443, ['shop.example']))->toBeTrue();
+});
+
+test('the shared list ignores ranges, invalid entries and local destinations', function (): void {
+    config(['site-monitor.trusted_load_balancer_ips' => [
+        '10.1.2.0/24', '*', null, ['10.1.2.9'], '127.0.0.1', '169.254.169.254', '::1', 'fe80::1', '::ffff:127.0.0.1',
+    ]]);
+    $this->dns->hosts['shop.example'] = ['10.1.2.9', '127.0.0.1', '169.254.169.254', '::1', 'fe80::1', '::ffff:127.0.0.1'];
+
+    expect(smCheck($this->monitor)->last_reason)->toBe(Result::BLOCKED)
+        ->and($this->web->calls)->toBeEmpty();
+});
+
+test('the first eligible load balancer IP is pinned for the configured hostname', function (string $address): void {
+    config(['site-monitor.load_balancer_ips' => ['shop.example' => ['10.1.2.3', '10.1.2.4', 'fd00::5']]]);
+    app(SiteSettings::class)->apply($this->monitor, ['origin_check' => false]);
+    $this->dns->hosts['shop.example'] = ['10.1.2.9', $address];
+
+    expect(smCheck($this->monitor)->last_ok)->toBeTrue()
+        ->and($this->web->asked())->toBe(['https://shop.example/ @ '.$address]);
+})->with(['10.1.2.3', '10.1.2.4', 'fd00::5']);
+
+test('load balancer IPs are scoped to one name and cannot authorize local destinations', function (string $address): void {
+    config(['site-monitor.load_balancer_ips' => [
+        'staging.example' => ['10.1.2.9'],
+        'shop.example' => ['10.1.2.0/24', '127.0.0.1', '169.254.169.254', '::1', 'fe80::1', '::ffff:127.0.0.1'],
+    ]]);
+    $this->dns->hosts['shop.example'] = [$address];
+
+    expect(smCheck($this->monitor)->last_reason)->toBe(Result::BLOCKED)
+        ->and($this->web->calls)->toBeEmpty();
+})->with(['10.1.2.9', '127.0.0.1', '169.254.169.254', '::1', 'fe80::1', '::ffff:127.0.0.1']);
 
 test('a server of vito in a private network is requested, and a server record that names this machine is not', function (): void {
     $this->server->update(['ip' => '10.20.0.5']);
